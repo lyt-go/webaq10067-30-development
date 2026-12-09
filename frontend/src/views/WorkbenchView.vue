@@ -31,6 +31,8 @@
       </article>
     </div>
 
+    <ReleaseReviewPanel v-if="meta.key === 'chunk' || meta.key === 'tree'" :module-key="meta.key" />
+
     <div v-if="crossModuleData" class="cross-module-panel">
       <h3>跨模块关联分析</h3>
       <div class="cross-grid">
@@ -146,6 +148,7 @@ import {
   resetModule as resetModuleService,
 } from '@/api/local-service'
 import type { EntryRow } from '@/data/types'
+import ReleaseReviewPanel from '@/components/ReleaseReviewPanel.vue'
 
 const props = defineProps<{ moduleKey: string }>()
 const meta = moduleMeta(props.moduleKey)

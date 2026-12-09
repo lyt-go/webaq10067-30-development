@@ -70,3 +70,35 @@ npm run build
 - 状态流转由 `local-service.ts` 统一落盘，模块级字段校验和动作规则在
   `frontend/src/domain/<模块>.ts`，共享页面不写业务判断。
 - 想回到初始数据：清掉浏览器里 `perf-profile-desk:entries` 这一项，或调用 `resetModule(模块)`。
+
+## 发布依赖检索与拆包分片复查
+
+摇树结果引用的入口不再用资源捆包表名称做 `includes` 模糊匹配，而是由独立的发布依赖检索
+按**实际发布资源**解析：
+
+- `frontend/src/domain/release-deps.ts`：纯领域核心。读取入口脚本真实文本，解析静态
+  `import` 与点击后的动态 `import()`，沿模块图定位依赖；按真实加载时机区分
+  `first-open`（HTML 标签 / 静态图）与 `on-click`（交互后动态剖面请求），并依据禁用缓存
+  打开两页的请求观测计算「首开共同使用」。资源身份固定为 `发布 + 发布内路径 + 内容指纹`，
+  不同发布中的同名脚本（如 v1/v2 的 `profile.js`）是不同依赖，禁止互相顶替。
+- `frontend/src/domain/release-scenario.ts` 与 `frontend/public/pub/v1|v2/`：两版发布
+  场景的确定性数据与真实静态资源。两页首开共同脚本只有 `common.js`；`profile.js` 是图册页
+  点击 `#open` 后才加载的剖面脚本；v2 的同名 `profile.js` 指纹与 v1 不同。
+- `frontend/src/api/review-store.ts` / `review-service.ts`：检索结果、拆包分片
+  「待复查清单」、复查申请（原申请）、不可变旧资源快照、清理台账的持久化与办理规则。
+  存储键为 `perf-profile-desk:release-review:v1`，写操作经串行队列 + 申请 revision CAS +
+  办理锁，支撑两个办理并发；清理旧分片只登记台账并标记发布，不删除申请引用的快照。
+- `frontend/src/components/ReleaseReviewPanel.vue`：挂在 `/chunk`（拆包分片）与 `/tree`
+  （摇树结果）工作台。流程为：执行独立发布依赖检索 → 定位结果自动同步待复查清单 →
+  勾选已选依赖提交复查 → 打开原复查「按下验收」：
+  - 原申请记载旧依赖**已实际取得可核对来源**（快照+指纹一致）时，按曾经获得的旧资源继续验证通过；
+  - 记载**清理前未实际取得**或快照不可核对时，验收不放行，必须由办理人显式
+    「重新确认可读发布」（可选择仍可读的发布），新版同名脚本不会自动替旧申请通过。
+- `frontend/desk.js` 在保留原点击渲染的同时，把生产图册页真实脚本观测写入
+  `perf-profile-desk:page-observations`，面板可一键导入。
+- 浏览器控制台可用 `window.__PERF_DESK_REVIEW__` 直接驱动/断言：
+  `ensureSeeded / retrieve / syncChecklist / submitApplication / acceptApplication /
+  reconfirmBinding / cleanupRelease / ingestObservations / resetScenario / snapshot`。
+  面板内「重置复查场景数据」可恢复内置的上一版检索 `RET-20251121-02` 与原复查
+  `REV-20251121-02`（其三个绑定均带 v1 旧资源快照）。
+
